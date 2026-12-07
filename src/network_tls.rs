@@ -73,19 +73,9 @@ fn configure_builder(
 
 #[cfg(feature = "https")]
 fn crypto_provider() -> gix::Result<Arc<rustls::crypto::CryptoProvider>> {
-    // These are Graviola 0.4.1's mandatory requirements, checked before any provider operation.
-    #[cfg(target_arch = "x86_64")]
-    let supported = std::is_x86_feature_detected!("aes")
-        && std::is_x86_feature_detected!("pclmulqdq")
-        && std::is_x86_feature_detected!("bmi1")
-        && std::is_x86_feature_detected!("adx")
-        && std::is_x86_feature_detected!("avx")
-        && std::is_x86_feature_detected!("avx2");
-    #[cfg(target_arch = "aarch64")]
-    let supported = std::arch::is_aarch64_feature_detected!("neon")
-        && std::arch::is_aarch64_feature_detected!("aes")
-        && std::arch::is_aarch64_feature_detected!("pmull")
-        && std::arch::is_aarch64_feature_detected!("sha2");
+    // Graviola panics on first use if the CPU lacks its mandatory features, so ask it up front.
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    let supported = graviola::util::is_cpu_supported();
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     let supported = false;
     if !supported {

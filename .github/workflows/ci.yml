@@ -167,6 +167,8 @@ jobs:
         env:
           PYTHONPATH: python
           PYTHON_GIL: ${{ matrix.gil || '1' }}
+          # etc/build.py uses a debug build, which enables Graviola's CPU test toggles.
+          GIXPYTHON_TEST_GRAVIOLA_CPU_CHECK: ${{ runner.os == 'macOS' && '1' || '0' }}
         run: uv run --no-project --offline --python "$PYTHON_VERSION" python -m unittest discover -s tests
 
   features:

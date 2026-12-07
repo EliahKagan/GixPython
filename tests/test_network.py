@@ -9,7 +9,9 @@ import os
 from pathlib import Path
 import subprocess
 import ssl
+import sys
 import tempfile
+import textwrap
 import threading
 import time
 import unittest
@@ -233,6 +235,35 @@ class NetworkTests(unittest.TestCase):
             with self.assertRaises(gix.Error):
                 clone.fetch_only()
             clone.persist()
+
+    @unittest.skipUnless(os.environ.get("GIXPYTHON_TEST_GRAVIOLA_CPU_CHECK") == "1",
+                         "requires Graviola debug CPU toggles")
+    @unittest.skipUnless("https" in gix.build_features(), "HTTPS feature disabled")
+    def test_https_reports_unsupported_cpu_before_sending_request(self):
+        env = dict(self.env, GRAVIOLA_CPU_DISABLE_aes="1", PYTHONPATH=str(Path(gix.__file__).resolve().parent.parent))
+        requests = []
+        with self.server(tls=True, seen=requests) as url:
+            result = subprocess.run(
+                [sys.executable, "-c", textwrap.dedent("""
+                    import sys
+
+                    import gix
+
+                    clone = gix.prepare_clone_bare(sys.argv[1], sys.argv[2], options=gix.OpenOptions.isolated())
+                    try:
+                        clone.fetch_only()
+                    except gix.Error as error:
+                        if "this CPU does not support the instructions required by the Graviola TLS provider" not in str(error):
+                            raise
+                    else:
+                        raise AssertionError("HTTPS fetch succeeded with a mandatory CPU feature disabled")
+                    finally:
+                        clone.persist()
+                    """), url, str(self.root / "unsupported-cpu")],
+                env=env, capture_output=True, text=True, timeout=30,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(requests, [])
 
     @unittest.skipUnless("https" in gix.build_features(), "HTTPS feature disabled")
     def test_tls_verification_custom_ca_and_hostname(self):
